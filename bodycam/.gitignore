@@ -1,3 +1,6 @@
 .godot/
 build/
-*.tmp
+assets/dl/
+__pycache__/
+*.pyc
+*.part
