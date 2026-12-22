@@ -10,22 +10,64 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: bodycam-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     container:
       image: barichello/godot-ci:4.3
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Android export requirements
+        shell: bash
+        run: |
+          set -euxo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends openjdk-17-jdk-headless unzip curl
+          export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          godot --version
+          java -version
+          test -d "$ANDROID_HOME"
+
+      - name: Install matching Godot 4.3 export templates
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          curl -fL --retry 3             https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz             -o /tmp/godot-templates.tpz
+          unzip -o /tmp/godot-templates.tpz -d /tmp/godot-templates
+          cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
+          test -s "$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk"
+          keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
       - name: Import and export Android debug APK
         working-directory: bodycam
+        shell: bash
         run: |
-          set -eux
+          set -euxo pipefail
           mkdir -p build
           godot --headless --path . --editor --import --quit
           godot --headless --path . --export-debug "Android" build/bodycam-baku.apk
           test -s build/bodycam-baku.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: bodycam-baku-android-arm64
