@@ -1,0 +1,30 @@
+name: Android APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export Android debug APK
+        run: |
+          set -eux
+          mkdir -p build
+          godot --headless --path . --editor --import --quit
+          godot --headless --path . --export-debug "Android" build/bodycam-baku.apk
+          test -s build/bodycam-baku.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bodycam-baku-android-arm64
+          path: build/bodycam-baku.apk
+          if-no-files-found: error
+          retention-days: 14
